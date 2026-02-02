@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cashcheck Pro</title>
+    
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="manifest.json">
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    
+    <style>
+        body { background-color: #f4f6f8; padding-bottom: 90px; -webkit-tap-highlight-color: transparent; }
+        .text-in { color: #198754; font-weight: 800; }
+        .text-out { color: #dc3545; font-weight: 800; }
+        
+        /* 1. LAYAR KUNCI (PIN) */
+        #loginOverlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #0d6efd; z-index: 9999;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: white;
+        }
+        .pin-dots { display: flex; margin-bottom: 30px; }
+        .pin-dot { width: 15px; height: 15px; background: rgba(255,255,255,0.3); border-radius: 50%; margin: 0 8px; transition: 0.2s; }
+        .pin-dot.filled { background: white; transform: scale(1.2); }
+        
+        .numpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+        .num-btn {
+            width: 70px; height: 70px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.5);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 24px; font-weight: bold; cursor: pointer; background: transparent; color: white;
+        }
+        .num-btn:active { background: rgba(255,255,255,0.2); }
+
+        /* 2. TOMBOL EXPORT & FAB */
+        .fab {
+            position: fixed; bottom: 30px; right: 25px;
+            width: 65px; height: 65px; border-radius: 50%;
+            background: linear-gradient(135deg, #0d6efd, #0a58ca);
+            color: white; display: flex; align-items: center; justify-content: center;
+            font-size: 28px; box-shadow: 0 5px 15px rgba(13, 110, 253, 0.4);
+            z-index: 1000; text-decoration: none; border: 2px solid white;
+        }
+        .btn-pdf { background: #dc3545; color: white; border:none; font-weight: bold; }
+        .btn-excel { background: #198754; color: white; border:none; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div id="loginOverlay">
+        <i class="fas fa-lock fa-3x mb-3"></i>
+        <h4 id="pinTitle" class="fw-bold mb-1">Masukkan PIN</h4>
+        <small id="pinSub" class="opacity-75 mb-4">Amankan data Anda</small>
+        
+        <div class="pin-dots">
+            <div class="pin-dot" id="dot1"></div><div class="pin-dot" id="dot2"></div>
+            <div class="pin-dot" id="dot3"></div><div class="pin-dot" id="dot4"></div>
+        </div>
+        
+        <div class="numpad">
+            <button class="num-btn" onclick="press(1)">1</button><button class="num-btn" onclick="press(2)">2</button><button class="num-btn" onclick="press(3)">3</button>
+            <button class="num-btn" onclick="press(4)">4</button><button class="num-btn" onclick="press(5)">5</button><button class="num-btn" onclick="press(6)">6</button>
+            <button class="num-btn" onclick="press(7)">7</button><button class="num-btn" onclick="press(8)">8</button><button class="num-btn" onclick="press(9)">9</button>
+            <button class="num-btn border-0" onclick="clearPin()">C</button>
+            <button class="num-btn" onclick="press(0)">0</button>
+            <button class="num-btn border-0" onclick="checkPin()"><i class="fas fa-arrow-right"></i></button>
+        </div>
+    </div>
+
+    <nav class="navbar navbar-dark bg-dark sticky-top shadow-sm mb-3">
+        <div class="container">
+            <span class="navbar-brand fw-bold"><i class="fas fa-wallet me-2"></i>Cashcheck</span>
+            <button class="btn btn-sm btn-outline-danger" onclick="logout()">
+                <i class="fas fa-lock"></i>
+            </button>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="d-flex justify-content-between align-items-center mb-3 gap-2">
+            <div class="input-group shadow-sm bg-white rounded" style="flex: 1;">
+                <span class="input-group-text bg-white border-0"><i class="fas fa-calendar-alt text-primary"></i></span>
+                <input type="text" id="dateRange" class="form-control border-0 fw-bold p-2 text-center" style="font-size: 0.9rem;">
+            </div>
+            <div class="btn-group shadow-sm">
+                <button class="btn btn-pdf" onclick="exportPDF()"><i class="fas fa-file-pdf"></i> PDF</button>
+                <button class="btn btn-excel" onclick="exportExcel()"><i class="fas fa-file-excel"></i> CSV</button>
+            </div>
+        </div>
+
+        <div id="insightBox" class="alert d-none align-items-center mb-3 shadow-sm border-0">
+            <i class="fas fa-chart-line fa-2x me-3"></i>
+            <div><h6 class="fw-bold mb-0" id="insightTitle"></h6><small id="insightMsg"></small></div>
+        </div>
+
+        <div class="card bg-primary text-white p-4 mb-3 text-center shadow">
+            <small class="opacity-75 text-uppercase fw-bold">Saldo Saat Ini</small>
+            <h1 class="fw-bold mb-0" id="totalSaldo">Rp 0</h1>
+        </div>
+
+        <div class="row g-2 mb-3">
+            <div class="col-6">
+                <div class="card p-3 border-start border-4 border-success text-center">
+                    <small class="text-muted fw-bold" style="font-size: 0.7rem;">MASUK</small>
+                    <h6 class="text-in mb-0" id="periodIn">Rp 0</h6>
+                </div>
+            </div>
+            <div class="col-6">
+                <div class="card p-3 border-start border-4 border-danger text-center">
+                    <small class="text-muted fw-bold" style="font-size: 0.7rem;">KELUAR</small>
+                    <h6 class="text-out mb-0" id="periodOut">Rp 0</h6>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-3 p-3">
+            <div style="height: 200px;"><canvas id="cashChart"></canvas></div>
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-bold py-3">Riwayat Transaksi</div>
+            <div class="list-group list-group-flush" id="txList"></div>
+        </div>
+    </div>
+
+    <a href="#" class="fab" data-bs-toggle="modal" data-bs-target="#addModal"><i class="fas fa-plus"></i></a>
+
+    <div class="modal fade" id="addModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Catat Transaksi</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="txForm">
+                        <div class="mb-3">
+                            <label>Tipe</label>
+                            <select id="iType" class="form-select bg-light">
+                                <option value="out">Pengeluaran</option>
+                                <option value="in">Pemasukan</option>
+                            </select>
+                        </div>
+                        <div class="mb-3"><label>Nominal</label><input type="number" id="iAmount" class="form-control" required inputmode="numeric"></div>
+                        <div class="mb-3"><label>Kategori</label><input type="text" id="iCat" class="form-control" list="catList" required></div>
+                        <datalist id="catList"><option value="Makan"><option value="Transport"><option value="Gaji"></datalist>
+                        <div class="mb-3"><label>Tanggal</label><input type="date" id="iDate" class="form-control" required></div>
+                        <button type="submit" class="btn btn-primary w-100 py-3 rounded-pill fw-bold">SIMPAN</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
+
+    <script>
+        // --- 1. LOGIC PIN ---
+        let pin = "";
+        const storedPin = localStorage.getItem("cashcheck_pin");
+        
+        // Deteksi Pengguna Baru
+        if(!storedPin) {
+            document.getElementById("pinTitle").innerText = "Buat PIN Baru";
+            document.getElementById("pinSub").innerText = "Buat 4 digit angka kunci aplikasi";
+        }
+
+        function press(n) {
+            if(pin.length < 4) {
+                pin += n;
+                updateDots();
+                if(pin.length === 4) setTimeout(checkPin, 200);
+            }
+        }
+        function clearPin() { pin = ""; updateDots(); }
+        function updateDots() {
+            for(let i=1; i<=4; i++) {
+                document.getElementById(`dot${i}`).className = i <= pin.length ? "pin-dot filled" : "pin-dot";
+            }
+        }
+        function checkPin() {
+            if(!storedPin) {
+                // Simpan PIN Baru
+                localStorage.setItem("cashcheck_pin", pin);
+                alert("PIN Berhasil Dibuat!");
+                document.getElementById("loginOverlay").style.display = "none";
+            } else {
+                // Cek Login
+                if(pin === storedPin) {
+                    document.getElementById("loginOverlay").style.display = "none";
+                } else {
+                    alert("PIN Salah!"); clearPin();
+                }
+            }
+        }
+        function logout() { location.reload(); }
+
+        // --- 2. LOGIC APLIKASI ---
+        if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+        let db = JSON.parse(localStorage.getItem('cashcheck_db')) || [];
+        const today = new Date();
+        let sDate = new Date(today.getFullYear(), today.getMonth(), 1);
+        let eDate = today;
+
+        document.addEventListener("DOMContentLoaded", () => {
+            document.getElementById('iDate').valueAsDate = new Date();
+            flatpickr("#dateRange", {
+                mode: "range", dateFormat: "Y-m-d", defaultDate: [sDate, eDate],
+                onChange: (d) => { if(d.length===2) { sDate=d[0]; eDate=d[1]; render(); } }
+            });
+            render();
+        });
+
+        function render() {
+            db.sort((a,b) => new Date(b.date) - new Date(a.date));
+            document.getElementById('totalSaldo').innerText = formatRp(db.reduce((a,t) => a + (t.type==='in'?t.amount:-t.amount), 0));
+
+            const filtered = db.filter(t => { const d=new Date(t.date); return d>=sDate && d<=eDate; });
+            const inP = filtered.filter(t => t.type==='in').reduce((a,t)=>a+t.amount, 0);
+            const outP = filtered.filter(t => t.type==='out').reduce((a,t)=>a+t.amount, 0);
+
+            document.getElementById('periodIn').innerText = "+ " + formatRp(inP);
+            document.getElementById('periodOut').innerText = "- " + formatRp(outP);
+
+            const list = document.getElementById('txList'); list.innerHTML = "";
+            filtered.forEach(t => {
+                list.innerHTML += `
+                <div class="list-group-item d-flex justify-content-between align-items-center p-3">
+                    <div><div class="fw-bold">${t.category}</div><small class="text-muted">${t.date}</small></div>
+                    <span class="${t.type==='in'?'text-in':'text-out'}">${t.type==='in'?'+':'-'} ${formatRp(t.amount)}</span>
+                    <button class="btn btn-sm text-muted ms-2" onclick="delTx(${t.id})"><i class="fas fa-trash"></i></button>
+                </div>`;
+            });
+            updateChart(inP, outP);
+            analyzeInsight(inP - outP);
+        }
+
+        // --- 3. LOGIC EXPORT (PDF & Excel) ---
+        function exportPDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            
+            doc.text("Laporan Keuangan", 14, 20);
+            doc.setFontSize(10);
+            doc.text(`Periode: ${sDate.toLocaleDateString()} - ${eDate.toLocaleDateString()}`, 14, 28);
+            
+            const filtered = db.filter(t => { const d=new Date(t.date); return d>=sDate && d<=eDate; });
+            const rows = filtered.map(t => [t.date, t.type.toUpperCase(), t.category, formatRp(t.amount)]);
+
+            doc.autoTable({
+                startY: 35, head: [['Tanggal', 'Tipe', 'Kategori', 'Jumlah']], body: rows,
+                headStyles: { fillColor: [13, 110, 253] }
+            });
+
+            doc.save(`Laporan_${sDate.toISOString().slice(0,10)}.pdf`);
+        }
+
+        function exportExcel() {
+            const filtered = db.filter(t => { const d=new Date(t.date); return d>=sDate && d<=eDate; });
+            let csv = "Tanggal,Tipe,Kategori,Jumlah\n";
+            filtered.forEach(t => csv += `${t.date},${t.type},${t.category},${t.amount}\n`);
+            
+            const link = document.createElement("a");
+            link.href = "data:text/csv;charset=utf-8," + encodeURI(csv);
+            link.download = `Laporan_${sDate.toISOString().slice(0,10)}.csv`;
+            link.click();
+        }
+
+        // --- UTILS ---
+        function formatRp(n) { return "Rp " + n.toLocaleString('id-ID'); }
+        function analyzeInsight(net) {
+            const box = document.getElementById('insightBox');
+            if(net > 0) { box.className = "alert alert-success d-flex align-items-center mb-3"; box.innerHTML = `<i class="fas fa-arrow-up me-3"></i> <b>Hemat / Surplus</b>`; box.classList.remove('d-none'); }
+            else if(net < 0) { box.className = "alert alert-danger d-flex align-items-center mb-3"; box.innerHTML = `<i class="fas fa-arrow-down me-3"></i> <b>Boros / Defisit</b>`; box.classList.remove('d-none'); }
+            else box.classList.add('d-none');
+        }
+        let chart;
+        function updateChart(i, o) {
+            const ctx = document.getElementById('cashChart');
+            if(chart) chart.destroy();
+            chart = new Chart(ctx, { type:'bar', data: { labels:['Masuk','Keluar'], datasets:[{data:[i,o], backgroundColor:['#198754','#dc3545'], borderRadius:5}] }, options:{plugins:{legend:{display:false}}, maintainAspectRatio:false} });
+        }
+        
+        document.getElementById('txForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            db.push({ id:Date.now(), type:document.getElementById('iType').value, amount:parseInt(document.getElementById('iAmount').value), category:document.getElementById('iCat').value, date:document.getElementById('iDate').value });
+            localStorage.setItem('cashcheck_db', JSON.stringify(db));
+            bootstrap.Modal.getInstance(document.getElementById('addModal')).hide(); e.target.reset(); render();
+        });
+        function delTx(id) { if(confirm("Hapus?")) { db=db.filter(t=>t.id!==id); localStorage.setItem('cashcheck_db', JSON.stringify(db)); render(); } }
+    </script>
+</body>
+</html>
